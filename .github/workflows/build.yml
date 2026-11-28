@@ -39,7 +39,7 @@ jobs:
           - artifact-name: 'linux64'
             python-version: '3.12'
             arch: 'x64'
-            os: 'ubuntu-latest'
+            os: 'ubuntu-24.04'
             bitness: '64'
             ffmpeg-repo: ''
     runs-on: ${{ matrix.os }}
