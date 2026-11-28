@@ -24,7 +24,7 @@ jobs:
             arch: 'x64'
             os: 'windows-latest'
             libs: 'lib-64'
-          - python-version: '3.13-dev'
+          - python-version: '3.16-dev'
             arch: 'x64'
             os: 'windows-latest'
             libs: 'lib-64'
@@ -34,11 +34,11 @@ jobs:
             libs: 'lib-64'  # TODO?
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         submodules: true
     - name: Set up Python ${{ matrix.python-version }}-${{ matrix.arch }}
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: ${{ matrix.python-version }}
         architecture: ${{ matrix.arch }}
