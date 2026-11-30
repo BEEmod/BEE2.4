@@ -672,7 +672,10 @@ async def init_windows(
         height=26,
         borderwidth=0,
         )
-    toolbar_frame.place(x=73, y=2)
+    # Keep the 192px toolbar in the menu image's top-right header with a 6px
+    # inset (x=73 for the current 271px image), after the "Items" tab.
+    # A relative anchor preserves this relationship on every OS.
+    toolbar_frame.place(relx=1.0, x=-6, y=2, anchor='ne')
 
     windows['pal'] = SubPane(
         TK_ROOT, tk_img, CONF_PALETTE,
