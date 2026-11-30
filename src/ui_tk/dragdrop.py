@@ -27,6 +27,17 @@ __all__ = ["CanvasPositioner", "DragDrop", "DragInfo", "InfoCB", "Slot"]
 _CANV_TAG = '_BEE2_dragdrop_item'
 
 
+def _pointer_is_within(widget: tk.Misc) -> bool:
+    """Check if the pointer is over this widget or one of its children."""
+    pointer = widget.winfo_pointerxy()
+    under_pointer = widget.winfo_containing(*pointer)
+    while under_pointer is not None:
+        if under_pointer is widget:
+            return True
+        under_pointer = under_pointer.master
+    return False
+
+
 class GeoManager(Enum):
     """Kind of geometry manager used for a slot."""
     GRID = 'grid'
@@ -206,8 +217,21 @@ class DragDrop[ItemT](ManagerBase[ItemT, tk.Misc]):
         TK_IMG.apply(wid_label, self._img_blank)
         tk_tools.bind_leftclick(wid_label, lambda evt: self._on_start(slot, evt.x_root, evt.y_root))
         wid_label.bind(tk_tools.EVENTS['LEFT_SHIFT'], lambda evt: self._on_fastdrag(slot))
-        wid_label.bind('<Enter>', enter := lambda evt: self._on_hover_enter(slot))
-        wid_label.bind('<Leave>', exit := lambda evt: self._on_hover_exit(slot))
+
+        def on_hover_enter(_: tk.Event) -> None:
+            """Handle entering the slot or one of its overlay widgets."""
+            self._on_hover_enter(slot)
+
+        def on_hover_exit(_: tk.Event) -> None:
+            """Handle leaving the slot, ignoring transitions into child widgets."""
+            # Tk sends Leave on the parent when the pointer moves into a child.
+            # The overlays are positioned over the slot, so treating that as
+            # leaving hides the widget the pointer is trying to move onto.
+            if not _pointer_is_within(wid_label):
+                self._on_hover_exit(slot)
+
+        wid_label.bind('<Enter>', on_hover_enter)
+        wid_label.bind('<Leave>', on_hover_exit)
         tk_tools.bind_rightclick(wid_label, lambda evt: self._on_configure(slot))
 
         if title:
@@ -219,8 +243,8 @@ class DragDrop[ItemT](ManagerBase[ItemT, tk.Misc]):
                 name="text",
             )
             set_text(text_lbl, title)
-            text_lbl.bind('<Enter>', enter)
-            text_lbl.bind('<Leave>', exit)
+            text_lbl.bind('<Enter>', on_hover_enter)
+            text_lbl.bind('<Leave>', on_hover_exit)
         else:
             text_lbl = None
 
@@ -231,8 +255,8 @@ class DragDrop[ItemT](ManagerBase[ItemT, tk.Misc]):
                 name="info",
             )
             TK_IMG.apply(info_btn, img.Handle.builtin('icons/gear', 10, 10))
-            info_btn.bind('<Enter>', enter)
-            info_btn.bind('<Leave>', exit)
+            info_btn.bind('<Enter>', on_hover_enter)
+            info_btn.bind('<Leave>', on_hover_exit)
 
             @tk_tools.bind_leftclick(info_btn)
             def info_button_click(e: tk.Event[tk.Label]) -> object:

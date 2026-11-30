@@ -301,9 +301,12 @@ class ContextWin(ContextWinBase):
     def ui_show_window(self, x: int, y: int) -> None:
         """Show the window."""
         x, y = tk_tools.adjust_inside_screen(x, y, self.window)
+        # Set the initial position before mapping. On Linux, override-redirect
+        # popup windows can otherwise briefly map at (0, 0), and some window
+        # managers fail to apply the subsequent move.
+        self.window.geometry(f'+{x!s}+{y!s}')
         self.window.deiconify()
         self.window.lift()
-        self.window.geometry(f'+{x!s}+{y!s}')
 
     @override
     def ui_show_missing_win(self, x: int, y: int, label: TransToken) -> None:
