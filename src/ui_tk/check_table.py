@@ -26,7 +26,6 @@ UP_ARROW = '\u25B3'
 DN_ARROW = '\u25BD'
 ELLIPSIS = '\u2026'
 
-ROW_HEIGHT = 16
 ROW_PADDING = 2
 
 BODY_FONT = font.nametofont('TkDefaultFont')
@@ -165,15 +164,22 @@ class Item[UserT]:
             *self.val_widgets
         )
 
-    def place(self, check_width: int, head_pos: list[tuple[int, int]], y: int) -> None:
+    def place(
+        self,
+        check_width: int,
+        head_pos: list[tuple[int, int]],
+        y: int,
+        row_height: int,
+    ) -> None:
         """Position the widgets on the frame."""
-        self.check.place(x=0, y=y, width=check_width, height=ROW_HEIGHT)
+        check_x = head_pos[0][0] if head_pos else 0
+        self.check.place(x=check_x, y=y, width=check_width, height=row_height)
         for text, widget, (x, width) in zip(self.values, self.val_widgets, head_pos, strict=True):
             widget.place(
                 x=x+check_width,
                 y=y,
                 width=width,
-                height=ROW_HEIGHT,
+                height=row_height,
             )
             short_text = truncate(str(text), width-5)
             if short_text is None:
@@ -208,6 +214,7 @@ class CheckDetails[UserT](ttk.Frame):
         parent: tk.Misc,
         headers: Iterable[TransToken] = (),
         add_sizegrip: bool = False,
+        wrap_columns: bool = False,
     ) -> None:
         """Initialise a CheckDetails pane.
 
@@ -215,6 +222,8 @@ class CheckDetails[UserT](ttk.Frame):
         items is a list of Items objects.
         headers is a list of the header strings.
         If add_sizegrip is True, add a sizegrip object between the scrollbars.
+        If wrap_columns is True, a single-value list is laid out in as many
+            columns as fit in the available width.
         """
         super().__init__(parent)
 
@@ -222,6 +231,10 @@ class CheckDetails[UserT](ttk.Frame):
         self.items: list[Item[UserT]] = []
         self.sort_ind: int | None = None
         self.rev_sort = False  # Should we sort in reverse?
+        header_text = list(headers)
+        if wrap_columns and len(header_text) != 1:
+            raise ValueError('wrap_columns requires exactly one header')
+        self.wrap_columns = wrap_columns
 
         self.head_check_var = tk.BooleanVar(value=False)
         self.wid_head_check = ttk.Checkbutton(
@@ -255,7 +268,10 @@ class CheckDetails[UserT](ttk.Frame):
             showhandle=False,
         )
         self.wid_header.grid(row=0, column=1, sticky='EW')
-        self.headers: list[Header] = list(itertools.starmap(self._make_header, enumerate(headers)))
+        self.headers: list[Header] = list(itertools.starmap(self._make_header, enumerate(header_text)))
+        if self.wrap_columns:
+            # This header spans all the wrapped item columns.
+            self.wid_header.paneconfigure(self.headers[0].frame, stretch='always')
 
         self.wid_canvas = tk.Canvas(self)
         self.wid_canvas.grid(row=1, column=0, columnspan=2, sticky='NSEW')
@@ -389,17 +405,51 @@ class CheckDetails[UserT](ttk.Frame):
         # Don't bother if the window isn't actually visible.
         if not self.winfo_ismapped():
             return
+        self.wid_head_check.update_idletasks()
+        check_width = self.wid_head_check.winfo_width()
+        line_height = int(BODY_FONT.metrics('linespace'))
+        row_height = max(
+            line_height,
+            self.wid_head_check.winfo_reqheight(),
+        )
+        row_padding = max(ROW_PADDING, round(row_height / 8))
+
         header_sizes = [
             (header.frame.winfo_x(), header.frame.winfo_width())
             for header in self.headers
         ]
 
-        self.wid_head_check.update_idletasks()
-        check_width = self.wid_head_check.winfo_width()
-        pos = ROW_PADDING
-        for item in self.items:
-            item.place(check_width, header_sizes, pos)
-            pos += ROW_HEIGHT + ROW_PADDING
+        if self.wrap_columns:
+            # Keep names readable while allowing wide package dialogs to show
+            # multiple columns. Use font metrics so this adapts to Tk scaling.
+            min_cell_width = (
+                BODY_FONT.measure('Some Long Package Name')
+                + check_width
+                + 4 * row_padding
+            )
+            canvas_width = self.wid_canvas.winfo_width()
+            column_count = max(
+                1,
+                min(len(self.items) or 1, canvas_width // min_cell_width),
+            )
+            cell_width = max(min_cell_width, canvas_width // column_count)
+            for ind, item in enumerate(self.items):
+                row, column = divmod(ind, column_count)
+                item.place(
+                    check_width,
+                    [(column * cell_width, cell_width - check_width)],
+                    row_padding + row * (row_height + row_padding),
+                    row_height,
+                )
+            row_count = (len(self.items) + column_count - 1) // column_count
+            pos = row_padding + row_count * (row_height + row_padding)
+            content_width = column_count * cell_width
+        else:
+            pos = row_padding
+            for item in self.items:
+                item.place(check_width, header_sizes, pos, row_height)
+                pos += row_height + row_padding
+            content_width = sum(header_sizes[-1]) + check_width
 
         # Disable checkbox if no items are present
         if self.items:
@@ -407,10 +457,7 @@ class CheckDetails[UserT](ttk.Frame):
         else:
             self.wid_head_check.state(['disabled'])
 
-        self.wid_frame['width'] = width = max(
-            self.wid_canvas.winfo_width(),
-            sum(header_sizes[-1]) + check_width,
-        )
+        self.wid_frame['width'] = width = max(self.wid_canvas.winfo_width(), content_width)
         self.wid_frame['height'] = height = max(
             self.wid_canvas.winfo_height(),
             pos,

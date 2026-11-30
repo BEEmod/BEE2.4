@@ -98,6 +98,7 @@ def make_window() -> None:
     list_widget = CheckDetails(
         frame,
         headers=[TransToken.ui('Name')],
+        wrap_columns=True,
     )
     list_widget.add_items(make_packitems())
 
